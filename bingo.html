@@ -212,7 +212,8 @@ function falar(texto, depois = () => {}) {
 }
 
 function frase(n) {
-  const base = `${letraDe(n)}, ${n}.`;
+  const letra = letraDe(n) === "O" ? "Ó" : letraDe(n);   // só na fala: "O" sai como soluço
+  const base = `${letra}, ${n}.`;
   return $("duas").checked ? `${base} ${base}` : base;
 }
 
