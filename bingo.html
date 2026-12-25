@@ -60,7 +60,7 @@
   .acoes button { font-size:max(16px,2.6vh); padding:2vh 32px; }
   #play { font-size:max(24px,4.2vh); min-width:min(380px,80vw); padding:2vh 40px;
           display:flex; align-items:center; justify-content:center; gap:.5em; }
-  #play.pausar { background:var(--mar); color:#fff; }
+  #play.pausar { background:var(--mar); color:#fff; font-weight:900; letter-spacing:.04em; }
   #play.pausar:hover { background:var(--petroleo); }
   #play svg { width:.8em; height:.8em; fill:currentColor; }
 
@@ -169,7 +169,6 @@ const letraDe = n => LETRAS[Math.floor((n - 1) / 15)];
 const CHAVE = "bingo75", CHAVE_AJUSTES = "bingo75-ajustes";
 const CORES = ["#008c9e", "#00b4cc", "#00dffc", "#ffffff"];
 const ICONE_PLAY = '<svg viewBox="0 0 24 24"><path d="M5 2v20l17-10z"/></svg>';
-const ICONE_PAUSA = '<svg viewBox="0 0 24 24"><path d="M4 2h6v20H4zM14 2h6v20h-6z"/></svg>';
 
 let sorteados = [];
 let rodando = false;
@@ -203,7 +202,7 @@ function desenhar(animar) {
   for (const id of ["nova", "repetir", "bingo"]) $(id).hidden = rodando || !ultimo;
 
   const acabou = sorteados.length === 75;
-  $("play").innerHTML = rodando ? ICONE_PAUSA + "Pausar" : acabou ? "Fim das bolas"
+  $("play").innerHTML = rodando ? "Bingo!" : acabou ? "Fim das bolas"
     : ICONE_PLAY + (ultimo ? "Continuar" : "Começar");
   $("play").classList.toggle("pausar", rodando);
   $("play").disabled = acabou && !rodando;
@@ -214,21 +213,29 @@ function desenhar(animar) {
 /* ---------- voz ---------- */
 const temVoz = "speechSynthesis" in window;
 let vozes = [];
-let vozEscolhida = "";
+const PERSONAGENS = "personagens";
+let vozEscolhida = PERSONAGENS;
 function carregarVozes() {
   // vozes instaladas primeiro: funcionam mesmo sem internet
   const nota = v => (v.lang.replace("_", "-") === "pt-BR" ? 2 : 0) + (v.localService ? 1 : 0);
   vozes = speechSynthesis.getVoices().filter(v => v.lang.toLowerCase().startsWith("pt"))
     .sort((a, b) => nota(b) - nota(a));
   $("voz").innerHTML = "";
+  $("voz").add(new Option("Personagens do bingo", PERSONAGENS));
   if (!vozes.length) $("voz").add(new Option("Padrão do sistema", ""));
   vozes.forEach(v => $("voz").add(new Option(v.name, v.name)));
   if (vozes.some(v => v.name === vozEscolhida)) $("voz").value = vozEscolhida;
+  else $("voz").value = PERSONAGENS;
 }
 
+let som = null;        // áudio gravado que está tocando
 let fala = null;       // referência mantida para o navegador não descartar o evento de fim
 // cancelar sem nada tocando pode engolir a próxima fala no Chrome
-function calar() { if (temVoz && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel(); }
+function calar() {
+  som?.pause();
+  som = null;
+  if (temVoz && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel();
+}
 
 function falar(texto, depois = () => {}) {
   calar();
@@ -251,6 +258,40 @@ function frase(n) {
   return $("duas").checked ? `${base} ${base}` : base;
 }
 
+// toca audios/<id>.wav; sem o arquivo, a voz do computador fala a alternativa
+function tocar(id, alternativa, depois = () => {}) {
+  calar();
+  if (!$("falar").checked) return depois();
+  const reserva = () => alternativa ? falar(alternativa, depois) : depois();
+  if ($("voz").value !== PERSONAGENS) return reserva();
+  const a = som = new Audio(`audios/${id}.wav`);
+  const terminar = proximo => () => { if (som === a) { som = null; clearTimeout(vigia); proximo(); } };
+  const vigia = setTimeout(terminar(depois), 20000);
+  a.onloadedmetadata = () => {
+    // 1,5x é a velocidade normal; os números mais arrastados são apressados um pouco
+    const pressa = Number.isInteger(id) ? Math.min(Math.max(a.duration / 4.5, 1), 1.35)
+      : 1.3;   // narrador e vovó
+    a.playbackRate = $("ritmo").value / 1.5 * pressa;
+  };
+  a.onended = terminar(depois);
+  a.onerror = terminar(reserva);
+  a.play().catch(terminar(reserva));
+}
+
+const cantar = (n, depois) => tocar(n, frase(n), depois);
+
+// sorteia sem repetir até passar por todas
+function baralho(prefixo, total) {
+  let cartas = [], ultima = "";
+  return () => {
+    if (!cartas.length) cartas = Array.from({ length: total }, (_, i) => prefixo + (i + 1));
+    let i = aleatorio(cartas.length);
+    if (cartas[i] === ultima) i = (i + 1) % cartas.length;
+    return ultima = cartas.splice(i, 1)[0];
+  };
+}
+const proximoGrito = baralho("bingo", 3), proximaFofoca = baralho("vovo", 10);
+
 /* ---------- sorteio ---------- */
 function aleatorio(max) {
   const limite = Math.floor(2 ** 32 / max) * max;
@@ -271,7 +312,7 @@ function sortear() {
     guardar(CHAVE, sorteados);
     desenhar(true);
     const inicio = performance.now();
-    falar(frase(n), () => {
+    cantar(n, () => {
       if (meu !== ciclo) return;
       // sem voz (desligada ou com falha), a bola ainda precisa ficar 2,5 s na tela
       const espera = Math.max($("intervalo").value * 1000, 2500 - (performance.now() - inicio));
@@ -305,7 +346,14 @@ function pausar() {
   desenhar();
 }
 
-const alternar = () => rodando ? pausar() : comecar();
+// alguém gritou: para o sorteio, o narrador grita e a vovó comenta
+function gritarBingo() {
+  pausar();
+  const meu = ciclo;
+  tocar(proximoGrito(), "Bingo!", () => { if (meu === ciclo) tocar(proximaFofoca(), ""); });
+}
+
+const alternar = () => rodando ? gritarBingo() : comecar();
 
 function novaPartida() {
   pausar();
@@ -353,18 +401,19 @@ function festa() {
 function mostrarAjustes() {
   $("seg").textContent = $("intervalo").value.replace(".", ",") + " s";
   $("vel").textContent = (+$("ritmo").value).toFixed(1).replace(".", ",") + "x";
+  $("duas").disabled = $("voz").value === PERSONAGENS;   // as gravações já vêm prontas
 }
 $("ajustes").addEventListener("input", e => {
   if (e.target === $("voz")) vozEscolhida = $("voz").value;
   mostrarAjustes();
   guardar(CHAVE_AJUSTES, { intervalo: $("intervalo").value, ritmo: $("ritmo").value,
-    falar: $("falar").checked, duas: $("duas").checked, voz: vozEscolhida });
+    falar: $("falar").checked, duas: $("duas").checked, locutor: vozEscolhida });
 });
 
 /* ---------- controles ---------- */
 $("play").onclick = alternar;
 $("bingo").onclick = abrirConferencia;
-$("repetir").onclick = () => { if (!rodando && sorteados.length) falar(frase(sorteados.at(-1))); };
+$("repetir").onclick = () => { if (!rodando && sorteados.length) cantar(sorteados.at(-1)); };
 $("nova").onclick = $("encerrar").onclick = () => $("confirmar").showModal();
 $("cancelar").onclick = () => $("confirmar").close();
 $("apagar").onclick = novaPartida;
@@ -375,7 +424,7 @@ $("entrada").oninput = limparConferencia;
 $("entrada").onkeydown = e => { if (e.key === "Enter") conferir(); };
 $("abrirAjustes").onclick = () => $("ajustes").showModal();
 $("fechar").onclick = () => $("ajustes").close();
-$("testar").onclick = () => falar(frase(66));
+$("testar").onclick = () => cantar(22);
 $("tela").onclick = () => document.fullscreenElement
   ? document.exitFullscreen() : document.documentElement.requestFullscreen();
 document.onfullscreenchange = () =>
@@ -409,9 +458,10 @@ if (prefs) {
   $("ritmo").value = prefs.ritmo;
   $("falar").checked = prefs.falar;
   $("duas").checked = prefs.duas;
-  vozEscolhida = prefs.voz;
+  vozEscolhida = prefs.locutor || PERSONAGENS;
 }
-if (temVoz) { carregarVozes(); speechSynthesis.onvoiceschanged = carregarVozes; }
+if (temVoz) { carregarVozes(); speechSynthesis.onvoiceschanged = () => { carregarVozes(); mostrarAjustes(); }; }
+else $("voz").add(new Option("Personagens do bingo", PERSONAGENS));
 mostrarAjustes();
 desenhar();
 </script>
