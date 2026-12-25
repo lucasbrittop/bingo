@@ -71,7 +71,7 @@
   dialog p { font-size:18px; color:var(--suave); }
   dialog button { font-size:18px; }
   .grupo { display:flex; gap:12px; flex-wrap:wrap; justify-content:flex-end; margin-top:28px; }
-  #ajustes label { display:flex; gap:16px; align-items:center; justify-content:space-between; font-size:18px; padding:14px 0;
+  #ajustes label { display:flex; gap:16px; align-items:center; justify-content:space-between; font-size:18px; padding:min(14px,1.6vh) 0;
                    border-bottom:1px solid #ffffff14; }
   #ajustes label span { flex:1; }
   #ajustes b { min-width:52px; text-align:right; font-variant-numeric:tabular-nums; }
@@ -130,6 +130,8 @@
   <label><span>Voz</span> <select id="voz"></select></label>
   <label><span>Cantar em voz alta</span> <input type="checkbox" id="falar" checked></label>
   <label><span>Falar cada número duas vezes</span> <input type="checkbox" id="duas" checked></label>
+  <label><span>Narrador grita "Bingo!"</span> <input type="checkbox" id="grito" checked></label>
+  <label><span>Vovó comenta depois do bingo</span> <input type="checkbox" id="fofoca" checked></label>
   <div class="grupo">
     <button id="testar">Testar voz</button>
     <button id="fechar" class="principal">Pronto</button>
@@ -350,7 +352,8 @@ function pausar() {
 function gritarBingo() {
   pausar();
   const meu = ciclo;
-  tocar(proximoGrito(), "Bingo!", () => { if (meu === ciclo) tocar(proximaFofoca(), ""); });
+  const comentar = () => { if (meu === ciclo && $("fofoca").checked) tocar(proximaFofoca(), ""); };
+  $("grito").checked ? tocar(proximoGrito(), "Bingo!", comentar) : comentar();
 }
 
 const alternar = () => rodando ? gritarBingo() : comecar();
@@ -407,7 +410,7 @@ $("ajustes").addEventListener("input", e => {
   if (e.target === $("voz")) vozEscolhida = $("voz").value;
   mostrarAjustes();
   guardar(CHAVE_AJUSTES, { intervalo: $("intervalo").value, ritmo: $("ritmo").value,
-    falar: $("falar").checked, duas: $("duas").checked, locutor: vozEscolhida });
+    falar: $("falar").checked, duas: $("duas").checked, grito: $("grito").checked, fofoca: $("fofoca").checked, locutor: vozEscolhida });
 });
 
 /* ---------- controles ---------- */
@@ -458,6 +461,8 @@ if (prefs) {
   $("ritmo").value = prefs.ritmo;
   $("falar").checked = prefs.falar;
   $("duas").checked = prefs.duas;
+  $("grito").checked = prefs.grito ?? true;
+  $("fofoca").checked = prefs.fofoca ?? true;
   vozEscolhida = prefs.locutor || PERSONAGENS;
 }
 if (temVoz) { carregarVozes(); speechSynthesis.onvoiceschanged = () => { carregarVozes(); mostrarAjustes(); }; }
