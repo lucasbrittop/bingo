@@ -25,7 +25,7 @@ const BORDOES = {
   40: "Chegou nos quarentão", 44: "Quá quá, quá quá", 45: "Fim do primeiro tempo", 48: "Dois dias sem dormir",
   50: "Meio século de estrada", 51: "Essa é uma boa ideia", 55: "Dois barrigudinhos", 60: "Uma hora certinha",
   65: "Fila preferencial", 66: "Meia meia, um par de meia", 69: "Um pra cima, outro pra baixo",
-  70: "Setentão com corpinho de vinte", 75: "É a última da boiada",
+  70: "Setentão com corpinho de vinte", 75: "É a idade da dona Silze, mas não conta pra ela",
 };
 
 const ITENS = [];
